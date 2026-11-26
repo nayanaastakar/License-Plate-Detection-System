@@ -5,6 +5,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from flask import Flask, Response, jsonify, render_template, request, send_from_directory
+from flask_cors import CORS
 
 from Number_plate_detection import DEFAULT_CASCADE, load_cascade, save_plate
 
@@ -13,8 +14,8 @@ BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_DIR = BASE_DIR / "uploads"
 OUTPUT_DIR = BASE_DIR / "outputs"
 REALTIME_DIR = OUTPUT_DIR / "realtime"
-DEFAULT_VIDEO = Path(r"C:\Users\HP\Downloads\video.mp4")
-DEFAULT_IMAGE = Path(r"C:\Users\HP\Downloads\img car.jpg")
+DEFAULT_VIDEO = BASE_DIR / "video.mp4" if (BASE_DIR / "video.mp4").exists() else Path(r"C:\Users\HP\Downloads\video.mp4")
+DEFAULT_IMAGE = BASE_DIR / "img car.jpg" if (BASE_DIR / "img car.jpg").exists() else Path(r"C:\Users\HP\Downloads\img car.jpg")
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".mp4", ".avi", ".mov", ".mkv"}
 INDIAN_STATE_CODES = {
     "AP", "AR", "AS", "BR", "CG", "CH", "DD", "DL", "GA", "GJ", "HR", "HP",
@@ -32,6 +33,7 @@ OCR_CONFUSION_COSTS = {
 }
 
 app = Flask(__name__)
+CORS(app)  # Allow cross-origin requests from the React Native mobile app
 UPLOAD_DIR.mkdir(exist_ok=True)
 OUTPUT_DIR.mkdir(exist_ok=True)
 REALTIME_DIR.mkdir(exist_ok=True)
@@ -51,7 +53,10 @@ def is_allowed_file(filename):
 
 
 def relative_url(path):
-    return f"/outputs/{path.relative_to(OUTPUT_DIR).as_posix()}"
+    try:
+        return f"/outputs/{path.resolve().relative_to(OUTPUT_DIR.resolve()).as_posix()}"
+    except (ValueError, RuntimeError):
+        return f"/outputs/{path.name}"
 
 
 def write_plate_text(run_dir, plate_text):
@@ -429,11 +434,35 @@ def process_image(input_path, run_dir, min_area):
     cv2.imwrite(str(annotated_path), annotated)
 
     candidates = [plate for plate in plates if is_plate_candidate(plate, image.shape)]
+    best_candidate = None
     for plate in sorted(candidates, key=lambda p: plate_score(p, image.shape), reverse=True):
         detection = detection_from_candidate(image, annotated, plate, 1, run_dir, frames_dir, crops_dir)
         if detection:
             detections.append(detection)
             break
+        if best_candidate is None:
+            best_candidate = plate
+
+    if not detections and best_candidate:
+        draw_plate_marker(annotated, best_candidate)
+        crop_path = save_plate(image, best_candidate, crops_dir, 0)
+        final_crop = run_dir / "final_number_plate.jpg"
+        text_path = write_plate_text(run_dir, "Text not recognized")
+        shutil.copy2(crop_path, final_crop)
+        cv2.imwrite(str(annotated_path), annotated)
+        x, y, w, h = [int(v) for v in best_candidate]
+        detections.append({
+            "index": 0,
+            "frame": 1,
+            "plate_text": "Text not recognized",
+            "x": x,
+            "y": y,
+            "width": w,
+            "height": h,
+            "crop_file": relative_url(final_crop),
+            "annotated_frame": relative_url(annotated_path),
+            "text_file": relative_url(text_path),
+        })
 
     return detections
 
@@ -449,7 +478,8 @@ def process_video(input_path, run_dir, min_area, frame_step=5):
     frames_dir.mkdir(parents=True, exist_ok=True)
     crops_dir.mkdir(parents=True, exist_ok=True)
 
-    best = None
+    best_readable = None
+    best_fallback = None
     frame_no = 0
 
     while True:
@@ -466,30 +496,57 @@ def process_video(input_path, run_dir, min_area, frame_step=5):
             if not is_plate_candidate(plate, frame.shape):
                 continue
             score = plate_score(plate, frame.shape)
-            if best is None or score > best["score"]:
-                best = {
+            x, y, w, h = [int(v) for v in plate]
+            plate_img = frame[y:y + h, x:x + w]
+            txt = read_plate_text(plate_img)
+
+            if txt:
+                if best_readable is None or score > best_readable["score"]:
+                    best_readable = {
+                        "score": score,
+                        "frame": frame.copy(),
+                        "annotated": annotated.copy(),
+                        "plate": plate,
+                        "frame_no": frame_no,
+                        "text": txt,
+                    }
+            elif best_fallback is None or score > best_fallback["score"]:
+                best_fallback = {
                     "score": score,
                     "frame": frame.copy(),
                     "annotated": annotated.copy(),
                     "plate": plate,
                     "frame_no": frame_no,
+                    "text": "",
                 }
 
     cap.release()
 
+    best = best_readable if best_readable is not None else best_fallback
     detections = []
     if best is not None:
-        detection = detection_from_candidate(
-            best["frame"],
-            best["annotated"],
-            best["plate"],
-            best["frame_no"],
-            run_dir,
-            frames_dir,
-            crops_dir,
-        )
-        if detection:
-            detections.append(detection)
+        draw_plate_marker(best["annotated"], best["plate"])
+        annotated_path = frames_dir / f"final_frame_{best['frame_no']:04d}.jpg"
+        crop_path = save_plate(best["frame"], best["plate"], crops_dir, 0)
+        final_crop = run_dir / "final_number_plate.jpg"
+        plate_text = best["text"] or "Text not recognized"
+        text_path = write_plate_text(run_dir, plate_text)
+        shutil.copy2(crop_path, final_crop)
+        cv2.imwrite(str(annotated_path), best["annotated"])
+
+        x, y, w, h = [int(v) for v in best["plate"]]
+        detections.append({
+            "index": 0,
+            "frame": int(best["frame_no"]),
+            "plate_text": plate_text,
+            "x": x,
+            "y": y,
+            "width": w,
+            "height": h,
+            "crop_file": relative_url(final_crop),
+            "annotated_frame": relative_url(annotated_path),
+            "text_file": relative_url(text_path),
+        })
 
     return detections
 
