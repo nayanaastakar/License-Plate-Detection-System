@@ -17,33 +17,15 @@ An automated license plate recognition and vehicle inspection system powered by 
 
 ## Screenshots
 
-### 1. Dashboard Overview
-![Dashboard Overview](docs/images/01-dashboard-overview.png)
-*Clean interface with intuitive controls for file upload, demo media toggles, and live camera streaming.*
-
----
-
-### 2. Static Image Plate Detection
+### 1. Static Image Plate Detection
 ![Image Detection Result](docs/images/02-image-detection-result.png)
 *Successful recognition with bounding box annotation, extracted plate crop, and parsed alphanumeric text.*
 
 ---
 
-### 3. Video Stream Plate Detection
+### 2. Video Stream Plate Detection
 ![Video Detection Result](docs/images/03-video-detection-result.png)
 *Frame-by-frame analysis with automated tracking, candidate scoring, and final plate isolation.*
-
----
-
-### 4. Real-Time Camera Panel
-![Real-Time Camera](docs/images/04-realtime-camera-panel.png)
-*Direct webcam integration with configurable minimum plate area and live MJPEG streaming.*
-
----
-
-### 5. Upload & Configuration
-![Upload Configuration](docs/images/05-upload-configuration.png)
-*Upload custom media or toggle bundled sample assets with instant execution.*
 
 ---
 
@@ -126,11 +108,8 @@ All 6 automated tests verify index routing, default image/video detection, file 
 License-Plate-Detection-System/
 ├── docs/
 │   └── images/                # Application screenshots
-│       ├── 01-dashboard-overview.png
 │       ├── 02-image-detection-result.png
-│       ├── 03-video-detection-result.png
-│       ├── 04-realtime-camera-panel.png
-│       └── 05-upload-configuration.png
+│       └── 03-video-detection-result.png
 ├── model/
 │   └── haarcascade_russian_plate_number.xml
 ├── samples/                   # Bundled sample media
