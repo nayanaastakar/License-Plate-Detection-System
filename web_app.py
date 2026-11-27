@@ -30,7 +30,7 @@ DEFAULT_IMAGE = (
     if (BASE_DIR / "img car.jpg").exists()
     else Path(r"C:\Users\HP\Downloads\img car.jpg")
 )
-ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".mp4", ".avi", ".mov", ".mkv"}
+ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".mp4", ".avi", ".mov", ".mkv"}
 INDIAN_STATE_CODES = {
     "AP", "AR", "AS", "BR", "CG", "CH", "DD", "DL", "GA", "GJ", "HR", "HP",
     "JH", "JK", "KA", "KL", "LA", "LD", "MH", "ML", "MN", "MP", "MZ", "NL",
@@ -793,7 +793,7 @@ def process_upload():
             return jsonify({"status": "error", "message": "Upload a file, use the default video, or use the default image."}), 400
 
         suffix = input_path.suffix.lower()
-        if suffix in {".jpg", ".jpeg", ".png", ".bmp"}:
+        if suffix in {".jpg", ".jpeg", ".png", ".bmp", ".webp"}:
             detections = process_image(input_path, run_dir, min_area)
         else:
             detections = process_video(input_path, run_dir, min_area)
